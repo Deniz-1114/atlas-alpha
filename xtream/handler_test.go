@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"anthology-dav/live"
 )
 
 func TestPlayerAPIAuthenticationAndStatus(t *testing.T) {
@@ -53,5 +55,38 @@ func TestSeriesEpisodeIDRoundTrip(t *testing.T) {
 	}
 	if _, _, _, ok := decodeSeriesEpisodeID(1000000); ok {
 		t.Fatal("invalid episode id was accepted")
+	}
+}
+
+func TestLiveSourceStreamIDsSelectSpecificAlternative(t *testing.T) {
+	ch := live.Channel{
+		ID:        "tv:news.example",
+		StreamURL: "https://streams.example/main.m3u8",
+		NamedSources: []live.NamedSource{
+			{Name: "Kool S1", URL: "https://streams.example/kool-s1.m3u8"},
+			{Name: "Resmi Akış", URL: "https://streams.example/official.m3u8"},
+		},
+	}
+	choices := live.ChannelSourceChoices(ch)
+	if len(choices) != 3 {
+		t.Fatalf("got %d source choices, want 3", len(choices))
+	}
+	seen := make(map[int64]bool)
+	for _, choice := range choices {
+		id := liveSourceStreamID(ch, choice.URL)
+		if seen[id] {
+			t.Fatalf("source stream ID %d collided", id)
+		}
+		seen[id] = true
+		got, ok := liveStreamSource(ch, id)
+		if !ok || got != choice.URL {
+			t.Fatalf("stream ID %d resolved to (%q, %t), want %q", id, got, ok, choice.URL)
+		}
+	}
+	if _, ok := liveStreamSource(ch, liveStreamID(ch)); !ok {
+		t.Fatal("legacy channel stream ID stopped resolving")
+	}
+	if got := sourceDisplayLabel(ch, choices[1]); got != "Kool S1" {
+		t.Fatalf("named source label = %q, want Kool S1", got)
 	}
 }

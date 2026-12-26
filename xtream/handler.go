@@ -237,17 +237,40 @@ func (h *Handler) liveStreams(r *http.Request) []map[string]any {
 	channels := live.GetVisibleChannels(r.Context())
 	out := make([]map[string]any, 0, len(channels))
 	base := h.origin(r)
-	for i, ch := range channels {
-		id := liveStreamID(ch)
-		out = append(out, map[string]any{
-			"num": i + 1, "name": channelName(ch), "stream_type": "live", "stream_id": id,
-			"stream_icon": ch.Logo, "epg_channel_id": ch.ID, "added": "0", "is_adult": 0,
-			"category_id": stableID("live-category:" + channelGroup(ch)), "custom_sid": "",
-			"tv_archive": 0, "direct_source": fmt.Sprintf("%s/live/%s/%s/%d.ts", base, url.PathEscape(h.username), url.PathEscape(h.password), id),
-			"tv_archive_duration": 0, "container_extension": "ts",
-		})
+	for _, ch := range channels {
+		choices := live.ChannelSourceChoices(ch)
+		if len(choices) == 0 {
+			out = append(out, h.liveStreamRow(base, ch, liveStreamID(ch), channelName(ch), ""))
+			continue
+		}
+		for _, choice := range choices {
+			if strings.TrimSpace(choice.URL) == "" {
+				continue
+			}
+			label := sourceDisplayLabel(ch, choice)
+			name := channelName(ch)
+			if label != "" {
+				name += " · " + label
+			}
+			id := liveSourceStreamID(ch, choice.URL)
+			out = append(out, h.liveStreamRow(base, ch, id, name, label))
+		}
+	}
+	for i := range out {
+		out[i]["num"] = i + 1
 	}
 	return out
+}
+
+func (h *Handler) liveStreamRow(base string, ch live.Channel, id int64, name, sourceLabel string) map[string]any {
+	return map[string]any{
+		"num": 0, "name": name, "stream_type": "live", "stream_id": id,
+		"stream_icon": ch.Logo, "epg_channel_id": ch.ID, "source_name": sourceLabel,
+		"added": "0", "is_adult": 0,
+		"category_id": stableID("live-category:" + channelGroup(ch)), "custom_sid": "",
+		"tv_archive": 0, "direct_source": fmt.Sprintf("%s/live/%s/%s/%d.ts", base, url.PathEscape(h.username), url.PathEscape(h.password), id),
+		"tv_archive_duration": 0, "container_extension": "ts",
+	}
 }
 
 func (h *Handler) vodCategories() []map[string]any {
@@ -395,10 +418,22 @@ func (h *Handler) handlePlaylist(w http.ResponseWriter, r *http.Request) {
 	var b strings.Builder
 	b.WriteString("#EXTM3U\n")
 	for _, ch := range live.GetVisibleChannels(r.Context()) {
-		id := liveStreamID(ch)
-		fmt.Fprintf(&b, "#EXTINF:-1 tvg-id=\"%s\" tvg-name=\"%s\" tvg-logo=\"%s\" group-title=\"%s\",%s\n%s/live/%s/%s/%d.ts\n",
-			m3uAttr(ch.ID), m3uAttr(channelName(ch)), m3uAttr(ch.Logo), m3uAttr(channelGroup(ch)), m3uAttr(channelName(ch)), base,
-			url.PathEscape(h.username), url.PathEscape(h.password), id)
+		choices := live.ChannelSourceChoices(ch)
+		if len(choices) == 0 {
+			id := liveStreamID(ch)
+			writeXtreamLiveM3URow(&b, base, h.username, h.password, ch, id, channelName(ch))
+			continue
+		}
+		for _, choice := range choices {
+			if strings.TrimSpace(choice.URL) == "" {
+				continue
+			}
+			name := channelName(ch)
+			if label := sourceDisplayLabel(ch, choice); label != "" {
+				name += " · " + label
+			}
+			writeXtreamLiveM3URow(&b, base, h.username, h.password, ch, liveSourceStreamID(ch, choice.URL), name)
+		}
 	}
 	for _, item := range config.Library().GetByType("movie") {
 		if item.TMDBID <= 0 {
@@ -413,6 +448,12 @@ func (h *Handler) handlePlaylist(w http.ResponseWriter, r *http.Request) {
 			m3uAttr(item.Name), m3uAttr(item.Name), base, url.PathEscape(h.username), url.PathEscape(h.password), id, fileExtension(item.Name))
 	}
 	_, _ = w.Write([]byte(b.String()))
+}
+
+func writeXtreamLiveM3URow(b *strings.Builder, baseURL, username, password string, ch live.Channel, streamID int64, displayName string) {
+	fmt.Fprintf(b, "#EXTINF:-1 tvg-id=\"%s\" tvg-name=\"%s\" tvg-logo=\"%s\" group-title=\"%s\",%s\n%s/live/%s/%s/%d.ts\n",
+		m3uAttr(ch.ID), m3uAttr(channelName(ch)), m3uAttr(ch.Logo), m3uAttr(channelGroup(ch)), m3uAttr(displayName), baseURL,
+		url.PathEscape(username), url.PathEscape(password), streamID)
 }
 
 func (h *Handler) handleXMLTV(w http.ResponseWriter, r *http.Request) {
@@ -443,10 +484,12 @@ func (h *Handler) handleLiveStream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var channel *live.Channel
+	var source string
 	for _, ch := range live.GetVisibleChannels(r.Context()) {
-		if liveStreamID(ch) == id {
+		if selected, ok := liveStreamSource(ch, id); ok {
 			copy := ch
 			channel = &copy
+			source = selected
 			break
 		}
 	}
@@ -454,7 +497,11 @@ func (h *Handler) handleLiveStream(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	clone := withQuery(r, url.Values{"id": []string{channel.ID}})
+	q := url.Values{"id": []string{channel.ID}}
+	if source != "" {
+		q.Set("source", source)
+	}
+	clone := withQuery(r, q)
 	h.live.ServeHTTP(w, clone)
 }
 
@@ -576,7 +623,51 @@ func channelGroup(ch live.Channel) string {
 	return "Live TV"
 }
 
+func sourceDisplayLabel(ch live.Channel, choice live.SourceChoice) string {
+	label := strings.TrimSpace(choice.Label)
+	if label != "" && !strings.EqualFold(label, "Seçili") {
+		return label
+	}
+	sourceURL := strings.TrimSpace(choice.URL)
+	for _, named := range ch.NamedSources {
+		if strings.TrimSpace(named.URL) == sourceURL && strings.TrimSpace(named.Name) != "" {
+			return strings.TrimSpace(named.Name)
+		}
+	}
+	if strings.TrimSpace(ch.StreamURL) == sourceURL {
+		return "Ana Kaynak"
+	}
+	for i, backup := range ch.Backups {
+		if strings.TrimSpace(backup) == sourceURL {
+			if len(ch.Backups) == 1 {
+				return "Yedek"
+			}
+			return fmt.Sprintf("Yedek %d", i+1)
+		}
+	}
+	if label != "" {
+		return label
+	}
+	return "Kaynak"
+}
+
 func liveStreamID(ch live.Channel) int64 { return stableID("live:" + ch.ID) }
+
+func liveSourceStreamID(ch live.Channel, sourceURL string) int64 {
+	return stableID("live-source:" + ch.ID + "\x00" + strings.TrimSpace(sourceURL))
+}
+
+func liveStreamSource(ch live.Channel, streamID int64) (string, bool) {
+	if liveStreamID(ch) == streamID {
+		return "", true
+	}
+	for _, choice := range live.ChannelSourceChoices(ch) {
+		if strings.TrimSpace(choice.URL) != "" && liveSourceStreamID(ch, choice.URL) == streamID {
+			return choice.URL, true
+		}
+	}
+	return "", false
+}
 
 func localVideoID(id string) int64 {
 	// Keep local file IDs away from normal TMDB IDs while staying within a
