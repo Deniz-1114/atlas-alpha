@@ -26,19 +26,31 @@ func main() {
 	libraryFlag := flag.String("library", "", "Path to library.json file")
 	publicURLFlag := flag.String("public-url", os.Getenv("ANTHOLOGY_PUBLIC_URL"), "Client-facing base URL written into .strm files (e.g. http://debian:8085)")
 	multiUserFlag := flag.Bool("multi-user", cfg.MultiUser, "Enable multi-user authentication mode with SQLite")
+	xtreamUsername := os.Getenv("XTREAM_USERNAME")
+	if xtreamUsername == "" {
+		xtreamUsername = "atlas"
+	}
+	xtreamPassword := os.Getenv("XTREAM_PASSWORD")
+	if xtreamPassword == "" {
+		xtreamPassword = "atlas"
+	}
+	xtreamUserFlag := flag.String("xtream-username", xtreamUsername, "Xtream API username (default: atlas; also XTREAM_USERNAME)")
+	xtreamPassFlag := flag.String("xtream-password", xtreamPassword, "Xtream API password (default: atlas; also XTREAM_PASSWORD)")
 	dbPathFlag := flag.String("db", os.Getenv("DB_PATH"), "Path to SQLite database file")
 	dataDirFlag := flag.String("data-dir", os.Getenv("ATLAS_DATA_DIR"), "Persistent directory for library, YouTube subscriptions/history, watchlist, database, and caches")
 	flag.Parse()
 
 	inst, err := server.Start(server.Options{
-		Host:          *hostFlag,
-		Port:          *portFlag,
-		DataDir:       *dataDirFlag,
-		WatchlistPath: *watchlistFlag,
-		LibraryPath:   *libraryFlag,
-		PublicURL:     *publicURLFlag,
-		MultiUser:     *multiUserFlag,
-		DBPath:        *dbPathFlag,
+		Host:           *hostFlag,
+		Port:           *portFlag,
+		DataDir:        *dataDirFlag,
+		WatchlistPath:  *watchlistFlag,
+		LibraryPath:    *libraryFlag,
+		PublicURL:      *publicURLFlag,
+		MultiUser:      *multiUserFlag,
+		DBPath:         *dbPathFlag,
+		XtreamUsername: *xtreamUserFlag,
+		XtreamPassword: *xtreamPassFlag,
 	})
 	if err != nil {
 		log.Fatalf("[FATAL] Failed to start anthology-dav: %v", err)

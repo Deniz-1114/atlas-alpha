@@ -23,9 +23,10 @@ import (
 	"anthology-dav/media"
 	"anthology-dav/providers"
 	"anthology-dav/stream"
-	"anthology-dav/vfs"
 	"anthology-dav/stremio"
+	"anthology-dav/vfs"
 	"anthology-dav/web"
+	"anthology-dav/xtream"
 )
 
 // Options configures an Anthology HTTP/WebDAV server instance.
@@ -45,6 +46,8 @@ type Options struct {
 	AuthRateLimit  bool
 	TLSEnabled     bool
 	ExtraMediaDir  string
+	XtreamUsername string
+	XtreamPassword string
 }
 
 // Instance represents a running Anthology server.
@@ -169,6 +172,10 @@ func Start(opts Options) (*Instance, error) {
 	})
 	webHandler := web.NewHandler(cfg, cache, multiResolver)
 	webHandler.SetLiveServices(liveMgr, proxyHandler)
+	xtreamHandler := xtream.NewHandler(opts.XtreamUsername, opts.XtreamPassword, opts.PublicURL, multiResolver,
+		http.HandlerFunc(webHandler.HandleLiveStream),
+		http.HandlerFunc(webHandler.HandleMediaFile),
+		http.HandlerFunc(webHandler.HandleGuideXML))
 
 	// Background prewarm of TMDB seasons & alternative titles for existing library items
 	go func() {
@@ -256,6 +263,14 @@ func Start(opts Options) (*Instance, error) {
 	mux.HandleFunc("/sub/resolve", multiResolver.HandleSubResolve)
 	mux.HandleFunc("/sub/", proxyHandler.HandleSub)
 	mux.HandleFunc("/proxy/media", proxyHandler.HandleProxyMedia)
+
+	// Xtream Codes-compatible API, playlist, XMLTV, and authenticated stream URLs.
+	mux.Handle("/player_api.php", xtreamHandler)
+	mux.Handle("/get.php", xtreamHandler)
+	mux.Handle("/xmltv.php", xtreamHandler)
+	mux.Handle("/live/", xtreamHandler)
+	mux.Handle("/movie/", xtreamHandler)
+	mux.Handle("/series/", xtreamHandler)
 
 	// Live TV & EPG endpoints
 	mux.HandleFunc("/live/stream", webHandler.HandleLiveStream)
@@ -376,7 +391,11 @@ func Start(opts Options) (*Instance, error) {
 		mux.ServeHTTP(sw, r)
 		dur := time.Since(start)
 		if strings.HasPrefix(r.URL.Path, "/stream") || strings.HasPrefix(r.URL.Path, "/live") || strings.HasPrefix(r.URL.Path, "/media") || strings.HasPrefix(r.URL.Path, "/radio") || strings.HasPrefix(r.URL.Path, "/proxy") || strings.HasPrefix(r.URL.Path, "/playlist") || (strings.HasPrefix(r.URL.Path, "/dav") && r.Method != "PROPFIND") {
-			log.Printf("[REQ] %s %s -> %d (%v) Range=%q UA=%s", r.Method, r.URL.RequestURI(), sw.code, dur, r.Header.Get("Range"), r.UserAgent())
+			requestURI := r.URL.RequestURI()
+			if strings.HasPrefix(r.URL.Path, "/movie/") || strings.HasPrefix(r.URL.Path, "/series/") || (strings.HasPrefix(r.URL.Path, "/live/") && r.URL.Path != "/live/stream") {
+				requestURI = "/xtream-stream"
+			}
+			log.Printf("[REQ] %s %s -> %d (%v) Range=%q UA=%s", r.Method, requestURI, sw.code, dur, r.Header.Get("Range"), r.UserAgent())
 		}
 	})
 
@@ -433,6 +452,21 @@ func Start(opts Options) (*Instance, error) {
 		requestHandler = auth.IPAllowlistMiddleware(allowedNets, requestHandler)
 		log.Printf("[AUTH] LAN IP allowlist enabled (%d rule(s)); loopback always allowed", len(allowedNets))
 	}
+	// Xtream clients authenticate with their own query/path credentials rather
+	// than Atlas's optional site-wide Basic Auth or admin token. Keep the LAN IP
+	// allowlist in force, then dispatch these endpoints through normal request
+	// logging and their dedicated Xtream credential checks.
+	fullRequestHandler := requestHandler
+	xtreamRequests := auth.IPAllowlistMiddleware(allowedNets, loggingHandler)
+	requestHandler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		p := r.URL.Path
+		if p == "/player_api.php" || p == "/get.php" || p == "/xmltv.php" ||
+			(strings.HasPrefix(p, "/live/") && p != "/live/stream") || strings.HasPrefix(p, "/movie/") || strings.HasPrefix(p, "/series/") {
+			xtreamRequests.ServeHTTP(w, r)
+			return
+		}
+		fullRequestHandler.ServeHTTP(w, r)
+	})
 	srv := &http.Server{
 		Addr:              cfg.Addr(),
 		Handler:           requestHandler,
