@@ -36,5 +36,7 @@ EXPOSE 8085
 # Keep this in sync with EXPOSE and the Vercel service's HTTP port. Vercel may
 # override PORT at runtime; main.go binds to the supplied value.
 ENV PORT=8085
+# Optional Xtream Codes-compatible endpoints; disabled unless both are supplied.
+ENV XTREAM_USERNAME="atlas" XTREAM_PASSWORD="atlas"
 
 CMD ["/app/anthology-dav"]
