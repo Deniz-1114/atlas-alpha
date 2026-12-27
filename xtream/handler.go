@@ -238,22 +238,12 @@ func (h *Handler) liveStreams(r *http.Request) []map[string]any {
 	out := make([]map[string]any, 0, len(channels))
 	base := h.origin(r)
 	for _, ch := range channels {
-		choices := live.ChannelSourceChoices(ch)
-		if len(choices) == 0 {
-			out = append(out, h.liveStreamRow(base, ch, liveStreamID(ch), channelName(ch), ""))
-			continue
-		}
-		for _, choice := range choices {
-			if strings.TrimSpace(choice.URL) == "" {
-				continue
-			}
-			label := sourceDisplayLabel(ch, choice)
+		for _, option := range liveSourceOptions(ch) {
 			name := channelName(ch)
-			if label != "" {
-				name += " · " + label
+			if option.label != "" {
+				name += " · " + option.label
 			}
-			id := liveSourceStreamID(ch, choice.URL)
-			out = append(out, h.liveStreamRow(base, ch, id, name, label))
+			out = append(out, h.liveStreamRow(base, ch, option.id, name, option.label))
 		}
 	}
 	for i := range out {
@@ -418,21 +408,12 @@ func (h *Handler) handlePlaylist(w http.ResponseWriter, r *http.Request) {
 	var b strings.Builder
 	b.WriteString("#EXTM3U\n")
 	for _, ch := range live.GetVisibleChannels(r.Context()) {
-		choices := live.ChannelSourceChoices(ch)
-		if len(choices) == 0 {
-			id := liveStreamID(ch)
-			writeXtreamLiveM3URow(&b, base, h.username, h.password, ch, id, channelName(ch))
-			continue
-		}
-		for _, choice := range choices {
-			if strings.TrimSpace(choice.URL) == "" {
-				continue
-			}
+		for _, option := range liveSourceOptions(ch) {
 			name := channelName(ch)
-			if label := sourceDisplayLabel(ch, choice); label != "" {
-				name += " · " + label
+			if option.label != "" {
+				name += " · " + option.label
 			}
-			writeXtreamLiveM3URow(&b, base, h.username, h.password, ch, liveSourceStreamID(ch, choice.URL), name)
+			writeXtreamLiveM3URow(&b, base, h.username, h.password, ch, option.id, name)
 		}
 	}
 	for _, item := range config.Library().GetByType("movie") {
@@ -500,6 +481,7 @@ func (h *Handler) handleLiveStream(w http.ResponseWriter, r *http.Request) {
 	q := url.Values{"id": []string{channel.ID}}
 	if source != "" {
 		q.Set("source", source)
+		q.Set("force_source", "1")
 	}
 	clone := withQuery(r, q)
 	h.live.ServeHTTP(w, clone)
@@ -625,10 +607,13 @@ func channelGroup(ch live.Channel) string {
 
 func sourceDisplayLabel(ch live.Channel, choice live.SourceChoice) string {
 	label := strings.TrimSpace(choice.Label)
+	sourceURL := strings.TrimSpace(choice.URL)
 	if label != "" && !strings.EqualFold(label, "Seçili") {
+		if strings.EqualFold(label, "Ana Kaynak") && sourceURL == strings.TrimSpace(ch.StreamURL) {
+			return "Resmi Akış"
+		}
 		return label
 	}
-	sourceURL := strings.TrimSpace(choice.URL)
 	for _, named := range ch.NamedSources {
 		if strings.TrimSpace(named.URL) == sourceURL && strings.TrimSpace(named.Name) != "" {
 			return strings.TrimSpace(named.Name)
@@ -654,16 +639,106 @@ func sourceDisplayLabel(ch live.Channel, choice live.SourceChoice) string {
 func liveStreamID(ch live.Channel) int64 { return stableID("live:" + ch.ID) }
 
 func liveSourceStreamID(ch live.Channel, sourceURL string) int64 {
-	return stableID("live-source:" + ch.ID + "\x00" + strings.TrimSpace(sourceURL))
+	return stableID("live-source-url:" + ch.ID + "\x00" + strings.TrimSpace(sourceURL))
+}
+
+func liveNamedSourceStreamID(ch live.Channel, sourceLabel string) int64 {
+	return stableID("live-source-name:" + ch.ID + "\x00" + strings.ToLower(strings.TrimSpace(sourceLabel)))
+}
+
+type liveSourceOption struct {
+	id         int64
+	label      string
+	preference string
+}
+
+func liveSourceOptions(ch live.Channel) []liveSourceOption {
+	options := make([]liveSourceOption, 0, 1+len(ch.Backups)+len(ch.NamedSources))
+	seenPreferences := make(map[string]bool)
+	labelCounts := make(map[string]int)
+	add := func(label, preference string, id int64) {
+		label = strings.TrimSpace(label)
+		preference = strings.TrimSpace(preference)
+		preferenceKey := strings.ToLower(preference)
+		if label == "" || preference == "" || seenPreferences[preferenceKey] {
+			return
+		}
+		seenPreferences[preferenceKey] = true
+		labelKey := strings.ToLower(label)
+		labelCounts[labelKey]++
+		if labelCounts[labelKey] > 1 {
+			label = fmt.Sprintf("%s (%d)", label, labelCounts[labelKey])
+		}
+		options = append(options, liveSourceOption{id: id, label: label, preference: preference})
+	}
+
+	for _, choice := range live.ChannelSourceChoices(ch) {
+		if strings.TrimSpace(choice.URL) == "" {
+			continue
+		}
+		// Kool play URLs in the channel catalog are identifiers/placeholders; the
+		// actual pool URLs are signed and resolved only when playback begins.
+		if ch.HasKool && strings.TrimSpace(choice.URL) == strings.TrimSpace(ch.StreamURL) && live.GetKoolKeyByURLOrID(choice.URL) != "" {
+			continue
+		}
+		label := sourceDisplayLabel(ch, choice)
+		add(label, choice.URL, liveSourceStreamID(ch, choice.URL))
+	}
+
+	if ch.HasKool {
+		key := live.GetKoolKeyByURLOrID(ch.StreamURL)
+		if key == "" {
+			key = live.ExtractCanonicalKey(ch.ID)
+		}
+		if !live.HasKoolKey(key) {
+			key = live.ExtractCanonicalKey(ch.Name)
+		}
+		poolLabels := live.KoolSourceLabels(key)
+		if len(poolLabels) == 0 && strings.Contains(strings.ToLower(ch.StreamURL), "/live/play/") {
+			poolLabels = []string{"Kool S1"}
+		}
+		for _, label := range poolLabels {
+			add(label, label, liveNamedSourceStreamID(ch, label))
+		}
+	}
+
+	if ch.IsSport {
+		mapping := live.FindSportChannelMapping(ch.ID)
+		if mapping == nil {
+			mapping = live.FindSportChannelMapping(ch.Name)
+		}
+		if mapping != nil {
+			if mapping.MahsunSports != "" {
+				add("MahsunSports", "MahsunSports", liveNamedSourceStreamID(ch, "MahsunSports"))
+			}
+			if mapping.AlemdarSport != "" {
+				add("AlemdarSport", "AlemdarSport", liveNamedSourceStreamID(ch, "AlemdarSport"))
+			}
+			if mapping.Taraftarium != "" {
+				add("Taraftarium24", "Taraftarium24", liveNamedSourceStreamID(ch, "Taraftarium24"))
+			}
+			if mapping.ArdaSports != "" {
+				add("ArdaSports", "ArdaSports", liveNamedSourceStreamID(ch, "ArdaSports"))
+			}
+			if mapping.PapazSports != "" {
+				add("PapazSports", "PapazSports", liveNamedSourceStreamID(ch, "PapazSports"))
+			}
+		}
+	}
+
+	if len(options) == 0 {
+		return []liveSourceOption{{id: liveStreamID(ch)}}
+	}
+	return options
 }
 
 func liveStreamSource(ch live.Channel, streamID int64) (string, bool) {
 	if liveStreamID(ch) == streamID {
 		return "", true
 	}
-	for _, choice := range live.ChannelSourceChoices(ch) {
-		if strings.TrimSpace(choice.URL) != "" && liveSourceStreamID(ch, choice.URL) == streamID {
-			return choice.URL, true
+	for _, option := range liveSourceOptions(ch) {
+		if option.id == streamID {
+			return option.preference, true
 		}
 	}
 	return "", false

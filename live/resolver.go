@@ -575,8 +575,22 @@ func (m *Manager) collectCandidates(ctx context.Context, targetID string) (*Chan
 // ResolveChannel resolves a Live TV channel to a StreamResult (with working candidates prioritized).
 // preferredSource optionally filters/prioritizes by source name substring (e.g., "kool s6", "mahsun", "resmi").
 func (m *Manager) ResolveChannel(ctx context.Context, targetID, preferredSource string) (*providers.StreamResult, error) {
+	return m.resolveChannel(ctx, targetID, preferredSource, false)
+}
+
+// ResolveChannelWithSourceOverride resolves the requested source ahead of a saved
+// channel pin. It is intended for explicit per-request source selection in IPTV
+// clients; ordinary channel playback continues to honor the saved pin.
+func (m *Manager) ResolveChannelWithSourceOverride(ctx context.Context, targetID, preferredSource string) (*providers.StreamResult, error) {
+	return m.resolveChannel(ctx, targetID, preferredSource, true)
+}
+
+func (m *Manager) resolveChannel(ctx context.Context, targetID, preferredSource string, overridePin bool) (*providers.StreamResult, error) {
 	pref := strings.ToLower(strings.TrimSpace(preferredSource))
 	cacheKey := strings.ToLower(strings.TrimSpace(targetID)) + "|" + pref
+	if overridePin {
+		cacheKey += "|override-pin"
+	}
 
 	curEpoch := liveCacheEpoch.Load()
 	m.mu.RLock()
@@ -604,10 +618,9 @@ func (m *Manager) ResolveChannel(ctx context.Context, targetID, preferredSource 
 		return nil, fmt.Errorf("live: no live stream found for %q (%s)", targetID, detail)
 	}
 
-	// A pinned source for this channel wins over both the request parameter and
-	// the liveness probe: the user explicitly chose it. It is re-applied after
-	// the probe below, because the probe re-sorts the list.
-	if ch != nil {
+	// A saved pin is the default unless this request explicitly asks to override
+	// it. Re-apply the pin after the liveness probe because the probe re-sorts the list.
+	if ch != nil && !overridePin {
 		if pinned := strings.TrimSpace(ch.PreferredSource); pinned != "" {
 			for i, c := range candidates {
 				if c.URL == pinned {
@@ -636,6 +649,8 @@ func (m *Manager) ResolveChannel(ctx context.Context, targetID, preferredSource 
 		}
 		if len(matched) > 0 {
 			candidates = append(matched, rest...)
+		} else if overridePin {
+			return nil, fmt.Errorf("live: requested source %q is unavailable", preferredSource)
 		}
 	}
 
@@ -671,10 +686,22 @@ func (m *Manager) ResolveChannel(ctx context.Context, targetID, preferredSource 
 	ordered = append(ordered, desyncAlive...)
 	ordered = append(ordered, fallback...)
 
-	// The user's pin is not subject to the probe: a channel they pinned stays
-	// pinned even while it looks dead (a geo-blocked or UA-gated host answers the
-	// probe badly but plays in their player). The rest keep the probe order.
-	if ch != nil {
+	if overridePin && pref != "" {
+		var matched, rest []providers.StreamSource
+		for _, c := range ordered {
+			if c.URL == preferredSource || strings.Contains(strings.ToLower(c.Name+" "+c.Title), pref) {
+				matched = append(matched, c)
+			} else {
+				rest = append(rest, c)
+			}
+		}
+		ordered = append(matched, rest...)
+	}
+
+	// The user's pin is not subject to the probe unless this request explicitly
+	// selected a different source. Ordinary playback keeps the saved pin even if
+	// its health probe is misleading.
+	if ch != nil && !overridePin {
 		if pinned := strings.TrimSpace(ch.PreferredSource); pinned != "" {
 			for i, c := range ordered {
 				if c.URL == pinned {

@@ -139,6 +139,24 @@ func getKoolPools(channelKey string) []string {
 	return pools
 }
 
+// KoolSourceLabels returns the pool names available from the embedded Kool catalog
+// without resolving expiring playback URLs. Callers can expose stable choices in
+// IPTV catalogs and resolve the chosen pool only when playback starts.
+func KoolSourceLabels(channelKey string) []string {
+	var labels []string
+	for _, pool := range getKoolPools(channelKey) {
+		switch pool {
+		case "kool1":
+			labels = append(labels, "Kool S1")
+		case "kool6":
+			labels = append(labels, "Kool S6")
+		case "kool7":
+			labels = append(labels, "Kool S7")
+		}
+	}
+	return labels
+}
+
 type resolvedKool struct {
 	URL     string
 	Headers map[string]string

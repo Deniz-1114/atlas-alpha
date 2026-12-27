@@ -90,3 +90,24 @@ func TestLiveSourceStreamIDsSelectSpecificAlternative(t *testing.T) {
 		t.Fatalf("named source label = %q, want Kool S1", got)
 	}
 }
+
+func TestLiveSourceOptionsIncludeDynamicKoolAndSportsPools(t *testing.T) {
+	ch := live.Channel{
+		ID: "tv:trt1.tr", Name: "TRT 1", HasKool: true, IsSport: true,
+		NamedSources: []live.NamedSource{{Name: "Kool S1", URL: "https://streams.example/kool-s1-custom.m3u8"}},
+	}
+	options := liveSourceOptions(ch)
+	labels := make(map[string]bool)
+	for _, option := range options {
+		labels[option.label] = true
+		if got, ok := liveStreamSource(ch, option.id); !ok || got != option.preference {
+			t.Fatalf("option %q resolved to (%q, %t), want %q", option.label, got, ok, option.preference)
+		}
+	}
+	if !labels["Kool S1"] || !labels["Kool S1 (2)"] {
+		t.Fatalf("both configured and dynamic Kool S1 options should be listed; options: %+v", options)
+	}
+	if !labels["AlemdarSport"] {
+		t.Fatalf("dynamic sports option missing; options: %+v", options)
+	}
+}
