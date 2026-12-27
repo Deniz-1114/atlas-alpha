@@ -1334,7 +1334,13 @@ func (h *Handler) HandleLiveStream(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	res, err := h.getLiveManager().ResolveChannel(r.Context(), id, source)
+	var res *providers.StreamResult
+	var err error
+	if q.Get("force_source") == "1" && source != "" {
+		res, err = h.getLiveManager().ResolveChannelWithSourceOverride(r.Context(), id, source)
+	} else {
+		res, err = h.getLiveManager().ResolveChannel(r.Context(), id, source)
+	}
 	if err != nil || res == nil || res.Primary.URL == "" {
 		msg := "no live stream sources resolved"
 		if err != nil {
