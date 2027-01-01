@@ -1034,6 +1034,150 @@ func ExtractDailymotion(ctx context.Context, videoIDOrURL string) []StreamSource
 	return nil
 }
 
+var voeSXIDRe = regexp.MustCompile(`voe\.sx/(?:e/|embed-)?([a-zA-Z0-9]+)`)
+var voeSXSourceRe = regexp.MustCompile(`(?i)sources\s*:\s*\[\s*\{\s*file\s*:\s*["'](https?://[^"'\s<>]+)["']`)
+var voeSXM3U8Re = regexp.MustCompile(`(?i)["'](https?://[^"'\s<>]+\.m3u8[^"'\s<>]*)["']`)
+var voeSXTokenRe = regexp.MustCompile(`api2/session/generate-token`)
+
+// ExtractVoeSX resolves voe.sx embed URLs to direct MP4/HLS streams.
+// voe.sx redirects to a random domain (e.g., brittanytotalunder.com) which uses JWPlayer.
+// We need to follow the redirect and extract from the final page.
+func ExtractVoeSX(ctx context.Context, embedURL, referer string) []StreamSource {
+	if strings.HasPrefix(embedURL, "//") {
+		embedURL = "https:" + embedURL
+	}
+
+	// First, fetch the initial page to get the redirect target
+	initialResp, err := fetchWithRedirects(ctx, embedURL, map[string]string{
+		"User-Agent":     config.DefaultUserAgent,
+		"Referer":        referer,
+		"Sec-Fetch-Dest": "iframe",
+	})
+	if err != nil || initialResp == "" {
+		return nil
+	}
+
+	// Check if we got the final page with player or still on redirect page
+	if strings.Contains(initialResp, "Redirecting") || strings.Contains(initialResp, "localStorage") {
+		// Try to extract the target domain from the redirect script
+		redirectRe := regexp.MustCompile(`window\.location\.href\s*=\s*['"](https?://[^'"]+)['"]`)
+		if m := redirectRe.FindStringSubmatch(initialResp); len(m) > 1 {
+			targetURL := m[1]
+			// Fetch the actual player page
+			return extractVoeSXPlayerPage(ctx, targetURL, referer)
+		}
+	}
+
+	// If not a redirect page, try to extract from current page
+	return extractVoeSXPlayerPage(ctx, embedURL, referer)
+}
+
+func extractVoeSXPlayerPage(ctx context.Context, playerURL, referer string) []StreamSource {
+	htmlStr, _, err := FetchString(ctx, playerURL, map[string]string{
+		"User-Agent":     config.DefaultUserAgent,
+		"Referer":        referer,
+		"Sec-Fetch-Dest": "iframe",
+	})
+	if err != nil || htmlStr == "" {
+		return nil
+	}
+
+	var streamURL string
+	var quality string
+	var format string
+	var isHLS bool
+
+	// Try to find JWPlayer sources array
+	if m := voeSXSourceRe.FindStringSubmatch(htmlStr); len(m) > 1 {
+		streamURL = strings.ReplaceAll(m[1], `\/`, `/`)
+	} else if m := voeSXM3U8Re.FindStringSubmatch(htmlStr); len(m) > 1 {
+		streamURL = strings.ReplaceAll(m[1], `\/`, `/`)
+	}
+
+	if streamURL == "" {
+		// Fallback: try generic HLS/MP4 regex
+		if m := genericM3U8Re.FindString(htmlStr); m != "" {
+			streamURL = strings.ReplaceAll(m, `\/`, `/`)
+		} else if m := genericMP4Re.FindStringSubmatch(htmlStr); len(m) > 1 {
+			streamURL = strings.ReplaceAll(m[1], `\/`, `/`)
+		}
+	}
+
+	if streamURL == "" {
+		return nil
+	}
+
+	lower := strings.ToLower(streamURL)
+	if strings.Contains(lower, ".m3u8") {
+		format = "hls"
+		isHLS = true
+		quality = "1080p"
+	} else if strings.Contains(lower, ".mp4") {
+		format = "mp4"
+		isHLS = false
+		quality = "1080p"
+	} else {
+		format = "hls"
+		isHLS = true
+		quality = "1080p"
+	}
+
+	parsed, _ := url.Parse(playerURL)
+	iframeOrigin := referer
+	if parsed != nil && parsed.Host != "" {
+		iframeOrigin = parsed.Scheme + "://" + parsed.Host + "/"
+	}
+	subs := ExtractSubtitles(htmlStr, iframeOrigin)
+
+	return []StreamSource{{
+		Name:      "VoeSX",
+		Title:     "VoeSX • " + quality,
+		URL:       streamURL,
+		Quality:   quality,
+		Format:    format,
+		IsHLS:     isHLS,
+		AudioType: AudioTypeSub,
+		Headers: map[string]string{
+			"Referer":    iframeOrigin,
+			"User-Agent": config.DefaultUserAgent,
+		},
+		Subtitles: subs,
+	}}
+}
+
+var jsRedirectRe = regexp.MustCompile(`window\.location\.href\s*=\s*['"](https?://[^'"]+)['"]`)
+
+func fetchWithRedirects(ctx context.Context, targetURL string, headers map[string]string) (string, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, targetURL, nil)
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("User-Agent", config.DefaultUserAgent)
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+	resp, err := sharedHTTPClient.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 15*1024*1024))
+	if err != nil {
+		return "", err
+	}
+	htmlStr := string(data)
+
+	// Check for JavaScript redirect
+	if m := jsRedirectRe.FindStringSubmatch(htmlStr); len(m) > 1 {
+		redirectURL := m[1]
+		// Fetch the redirected page
+		return fetchWithRedirects(ctx, redirectURL, headers)
+	}
+
+	return htmlStr, nil
+}
+
 var (
 	subFullURLRe     = regexp.MustCompile(`(?i)(?:https?:)?//[a-zA-Z0-9.-]+/[^\s"'\\<>]+\.(?:vtt|srt)(?:\?[^\s"'\\<>]*)?`)
 	subRelURLRe      = regexp.MustCompile(`(?i)["'](/[^"'\s<>]+\.(?:vtt|srt)(?:\?[^"'\s<>]*)?)["']`)
@@ -1301,6 +1445,8 @@ func ExtractAnyIframe(ctx context.Context, iframeURL, referer string) []StreamSo
 		return ExtractMP4Upload(ctx, iframeURL)
 	case strings.Contains(lower, "yourupload.com"):
 		return ExtractYourUpload(iframeURL)
+	case strings.Contains(lower, "voe.sx"):
+		return ExtractVoeSX(ctx, iframeURL, referer)
 	case strings.Contains(lower, "dailymotion.com") || strings.Contains(lower, "dai.ly"):
 		return ExtractDailymotion(ctx, iframeURL)
 	case strings.Contains(lower, "player.dizipod.com") || strings.Contains(lower, "dizipod.com/embed") ||

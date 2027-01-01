@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#0A101D">
+  <title>Atlas Server</title>
+  <link rel="icon" type="image/x-icon" href="/favicon.ico?v=atlas">
+  <link rel="icon" type="image/png" href="/logo.png?v=atlas">
+  <link rel="apple-touch-icon" href="/logo.png?v=atlas">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <!-- Stylesheets -->
+  <link rel="stylesheet" href="/static/css/tokens.css">
+  <link rel="stylesheet" href="/static/css/reset.css">
+  <link rel="stylesheet" href="/static/css/layout.css">
+  <link rel="stylesheet" href="/static/css/components.css">
+  <link rel="stylesheet" href="/static/css/motion.css">
+</head>
+<body>
+  <!-- App Root -->
+  <div class="app-root" id="app-root">
+    <!-- Desktop Navigation Rail -->
+    <nav class="nav-rail" role="navigation" aria-label="Ana navigasyon" hidden>
+      <!-- Rendered by NavRail component -->
+    </nav>
+
+    <!-- Mobile Bottom Navigation -->
+    <nav class="bottom-nav" role="navigation" aria-label="Ana navigasyon" hidden>
+      <!-- Rendered by NavRail component (bottom variant) -->
+    </nav>
+
+    <!-- Mobile Drawer Backdrop -->
+    <div class="drawer-backdrop" hidden></div>
+
+    <!-- Mobile Drawer -->
+    <aside class="drawer" role="dialog" aria-modal="true" aria-label="Menü" hidden>
+      <!-- Rendered by NavRail component (drawer variant) -->
+    </aside>
+
+    <!-- Main Content Area -->
+    <main class="main-content" id="main-content">
+      <!-- Top Bar (Desktop) -->
+      <header class="top-bar" role="banner" hidden>
+        <div class="top-bar__left">
+          <h1 class="top-bar__title" id="page-title">Atlas Server</h1>
+        </div>
+
+        <div class="top-bar__search" style="flex: 1; max-width: 560px;">
+          <div class="search-bar" id="top-search-bar"></div>
+        </div>
+
+        <div class="top-bar__actions" style="display: flex; align-items: center; gap: var(--space-2);">
+          <button class="btn btn--icon btn--secondary" id="density-toggle-btn" aria-label="Yoğunluk değiştir" title="Yoğunluk">
+            <svg class="btn-icon" aria-hidden="true"><use href="#icon-density"></use></svg>
+          </button>
+          <button class="btn btn--icon btn--secondary" id="sidebar-toggle" aria-label="Menü" aria-expanded="false">
+            <svg class="btn-icon" aria-hidden="true"><use href="#icon-menu"></use></svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- Page Content -->
+      <div class="content-inner" id="page-mount">
+        <!-- Pages rendered here by router -->
+      </div>
+    </main>
+  </div>
+
+  <!-- Toast Container -->
+  <div class="toast-container" id="toast-container" role="region" aria-label="Bildirimler" aria-live="polite" aria-atomic="true"></div>
+
+  <!-- Scripts -->
+  <script type="module" src="/static/js/app.js?v=26"></script>
+  <script>
+    console.log('[Inline] Script executing, document.readyState:', document.readyState);
+  </script>
+</body>
+</html>

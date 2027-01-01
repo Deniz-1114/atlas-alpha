@@ -1,0 +1,378 @@
+/* Atlas Server — Motion & Animation
+ * Deliberate, purposeful motion only.
+ * Respects prefers-reduced-motion globally.
+ */
+
+/* ==========================================================================
+   PAGE TRANSITIONS
+   ========================================================================== */
+
+.page-enter {
+  animation: page-enter var(--duration-medium) var(--ease-emphasized-decelerate);
+}
+
+@keyframes page-enter {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Staggered content block entrance */
+.content-block {
+  opacity: 0;
+  transform: translateY(16px);
+  animation: block-enter var(--duration-medium) var(--ease-emphasized-decelerate) forwards;
+}
+
+.content-block:nth-child(1) { animation-delay: 60ms; }
+.content-block:nth-child(2) { animation-delay: 100ms; }
+.content-block:nth-child(3) { animation-delay: 140ms; }
+.content-block:nth-child(4) { animation-delay: 180ms; }
+.content-block:nth-child(5) { animation-delay: 220ms; }
+.content-block:nth-child(6) { animation-delay: 260ms; }
+
+@keyframes block-enter {
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* ==========================================================================
+   RAIL ITEM STAGGER
+   ========================================================================== */
+
+.nav-rail__item {
+  opacity: 0;
+  transform: translateX(-20px);
+  animation: rail-item-enter var(--duration-medium) var(--ease-emphasized-decelerate) forwards;
+}
+
+.nav-rail__item:nth-child(1) { animation-delay: 80ms; }
+.nav-rail__item:nth-child(2) { animation-delay: 120ms; }
+.nav-rail__item:nth-child(3) { animation-delay: 160ms; }
+.nav-rail__item:nth-child(4) { animation-delay: 200ms; }
+.nav-rail__item:nth-child(5) { animation-delay: 240ms; }
+.nav-rail__item:nth-child(6) { animation-delay: 280ms; }
+.nav-rail__item:nth-child(7) { animation-delay: 320ms; }
+
+@keyframes rail-item-enter {
+  to { opacity: 1; transform: translateX(0); }
+}
+
+/* ==========================================================================
+   BOTTOM NAV FAB ENTRANCE
+   ========================================================================== */
+
+.bottom-nav__fab {
+  opacity: 0;
+  transform: translateX(-50%) scale(0.8) translateY(20px);
+  animation: fab-enter var(--duration-extra-long) var(--ease-emphasized-decelerate) forwards;
+  animation-delay: 300ms;
+}
+
+@keyframes fab-enter {
+  to { opacity: 1; transform: translateX(-50%) scale(1) translateY(0); }
+}
+
+/* ==========================================================================
+   CARD HOVER EFFECTS
+   ========================================================================== */
+
+.media-card {
+  transition: transform var(--duration-medium) var(--ease-emphasized),
+              box-shadow var(--duration-medium) var(--ease-emphasized),
+              border-color var(--duration-short);
+}
+
+.media-card__img {
+  transition: transform var(--duration-long) var(--ease-emphasized);
+}
+
+.media-card:hover .media-card__img {
+  transform: scale(1.03);
+}
+
+.media-card__scrim {
+  transition: opacity var(--duration-medium) var(--ease-standard);
+}
+
+.media-card__badges,
+.media-card__rating,
+.media-card__play-overlay {
+  transition: opacity var(--duration-medium) var(--ease-emphasized-decelerate),
+              transform var(--duration-medium) var(--ease-emphasized-decelerate);
+}
+
+/* ==========================================================================
+   BUTTON INTERACTIONS
+   ========================================================================== */
+
+.btn {
+  transition: transform var(--duration-fast) var(--ease-emphasized),
+              box-shadow var(--duration-fast) var(--ease-emphasized),
+              background-color var(--duration-fast) var(--ease-standard),
+              border-color var(--duration-fast) var(--ease-standard);
+}
+
+.btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+/* Ripple effect for primary buttons */
+.btn--primary {
+  position: relative;
+  overflow: hidden;
+}
+
+.btn--primary::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: currentColor;
+  opacity: 0;
+  border-radius: inherit;
+}
+
+.btn--primary:active::after {
+  animation: ripple var(--duration-medium) var(--ease-emphasized-decelerate);
+}
+
+@keyframes ripple {
+  0% { opacity: 0.15; transform: scale(0); }
+  100% { opacity: 0; transform: scale(2.5); }
+}
+
+/* ==========================================================================
+   CHIP INTERACTIONS
+   ========================================================================== */
+
+.chip {
+  transition: background-color var(--duration-fast) var(--ease-standard),
+              border-color var(--duration-fast) var(--ease-standard),
+              color var(--duration-fast) var(--ease-standard);
+}
+
+.chip:active {
+  transform: scale(0.96);
+}
+
+/* ==========================================================================
+   SEARCH BAR FOCUS
+   ========================================================================== */
+
+.search-bar {
+  transition: background-color var(--duration-short) var(--ease-emphasized),
+              border-color var(--duration-short) var(--ease-emphasized),
+              box-shadow var(--duration-short) var(--ease-emphasized);
+}
+
+/* ==========================================================================
+   MODAL ANIMATIONS
+   ========================================================================== */
+
+.modal-backdrop {
+  transition: opacity var(--duration-medium) var(--ease-standard-decelerate);
+}
+
+.modal {
+  transition: transform var(--duration-medium) var(--ease-emphasized-decelerate),
+              opacity var(--duration-medium) var(--ease-emphasized-decelerate);
+}
+
+/* ==========================================================================
+   TOAST ANIMATIONS
+   ========================================================================== */
+
+.toast {
+  animation: toast-enter var(--duration-medium) var(--ease-emphasized-decelerate);
+}
+
+.toast--exit {
+  animation: toast-exit var(--duration-short) var(--ease-emphasized-accelerate) forwards;
+}
+
+@keyframes toast-enter {
+  from { opacity: 0; transform: translateX(100%) translateY(-20px); }
+  to { opacity: 1; transform: translateX(0) translateY(0); }
+}
+
+@keyframes toast-exit {
+  to { opacity: 0; transform: translateX(100%) translateY(-20px); }
+}
+
+/* ==========================================================================
+   DRAWER ANIMATIONS
+   ========================================================================== */
+
+.drawer-backdrop {
+  transition: opacity var(--duration-medium) var(--ease-standard-decelerate);
+}
+
+.drawer {
+  transition: transform var(--duration-medium) var(--ease-emphasized-decelerate);
+}
+
+/* ==========================================================================
+   SKELETON SHIMMER
+   ========================================================================== */
+
+@keyframes shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+.skeleton {
+  animation: shimmer 1.5s ease-in-out infinite;
+}
+
+/* ==========================================================================
+   STATUS DOT PULSE
+   ========================================================================== */
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.6; transform: scale(0.9); }
+}
+
+.status-dot--online {
+  animation: pulse 2s ease-in-out infinite;
+}
+
+.status-dot--pending {
+  animation: pulse 1.5s ease-in-out infinite;
+}
+
+/* ==========================================================================
+   PROVIDER ROW HOVER
+   ========================================================================== */
+
+.provider-row {
+  transition: background-color var(--duration-fast) var(--ease-standard),
+              border-color var(--duration-fast) var(--ease-standard);
+}
+
+/* ==========================================================================
+   FORM FIELD FOCUS
+   ========================================================================== */
+
+.form-field__input {
+  transition: border-color var(--duration-fast) var(--ease-standard),
+              box-shadow var(--duration-fast) var(--ease-standard),
+              background-color var(--duration-fast) var(--ease-standard);
+}
+
+/* ==========================================================================
+   TOGGLE SWITCH
+   ========================================================================== */
+
+.toggle__track {
+  transition: background-color var(--duration-short) var(--ease-emphasized),
+              border-color var(--duration-short) var(--ease-emphasized);
+}
+
+.toggle__thumb {
+  transition: transform var(--duration-short) var(--ease-emphasized),
+              background-color var(--duration-short) var(--ease-standard);
+}
+
+/* ==========================================================================
+   RESPECT REDUCED MOTION
+   ========================================================================== */
+
+@media (prefers-reduced-motion: reduce) {
+  /* Disable all animations and transitions */
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  /* Force final states */
+  .page,
+  .content-block,
+  .nav-rail__item,
+  .bottom-nav__fab,
+  .modal,
+  .toast,
+  .drawer,
+  .drawer-backdrop,
+  .modal-backdrop {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+    visibility: visible !important;
+  }
+
+  .skeleton {
+    animation: none !important;
+    background: var(--bg-hover) !important;
+  }
+
+  .status-dot--online,
+  .status-dot--pending {
+    animation: none !important;
+  }
+}
+
+/* ==========================================================================
+   LOADING SPINNER
+   ========================================================================== */
+
+.spinner {
+  width: 24px;
+  height: 24px;
+  border: 2px solid var(--border-subtle);
+  border-top-color: var(--accent-warm);
+  border-radius: var(--radius-full);
+  animation: spin 0.8s linear infinite;
+}
+
+.spinner--sm { width: 18px; height: 18px; border-width: 1.5px; }
+.spinner--lg { width: 36px; height: 36px; border-width: 3px; }
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner { animation: none; border-top-color: var(--accent-warm); opacity: 0.6; }
+}
+
+/* ==========================================================================
+   PROGRESS BAR
+   ========================================================================== */
+
+.progress {
+  height: 4px;
+  background-color: var(--bg-hover);
+  border-radius: var(--radius-full);
+  overflow: hidden;
+}
+
+.progress__bar {
+  height: 100%;
+  background: linear-gradient(90deg, var(--accent-warm), var(--accent-gold));
+  border-radius: var(--radius-full);
+  transform-origin: left center;
+  transform: scaleX(0);
+  transition: transform var(--duration-medium) var(--ease-emphasized-decelerate);
+}
+
+.progress--indeterminate .progress__bar {
+  width: 30%;
+  animation: progress-indeterminate 1.5s ease-in-out infinite;
+}
+
+@keyframes progress-indeterminate {
+  0% { transform: translateX(-100%) scaleX(0.3); }
+  50% { transform: translateX(200%) scaleX(0.3); }
+  100% { transform: translateX(-100%) scaleX(0.3); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .progress--indeterminate .progress__bar {
+    animation: none;
+    transform: scaleX(1);
+    width: 100%;
+  }
+}

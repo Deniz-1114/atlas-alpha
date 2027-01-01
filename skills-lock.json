@@ -1,0 +1,40 @@
+{
+  "skills": {
+    "agent-browser": {
+      "commit": "e8d8cd2531f4b945c2d442b23cdadad7f80d3b80",
+      "computedHash": "36cf8ad2cbff53497cd8d3033903cd1f4221f89d26c1c975a7fef01a2e630172",
+      "skillPath": "skills/agent-browser/SKILL.md",
+      "source": "vercel-labs/agent-browser",
+      "sourceType": "github"
+    },
+    "domain-modeling": {
+      "commit": "558baad362af1352fb24c7998d758ba15ed8d581",
+      "computedHash": "e528181cc3ef908ba6267c47ec9877d4ac904fa5e74e7fdd106d4b067a687116",
+      "skillPath": "skills/engineering/domain-modeling/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github"
+    },
+    "golang-hex-clean": {
+      "commit": "9faec2becd18efc900760f33f6dddd800a8256b4",
+      "computedHash": "74eafd674d2546f4bd7990eef982e0f4e0f023fa6d8b6c1941645f41d838625c",
+      "skillPath": "engineering/golang-hex-clean/SKILL.md",
+      "source": "lurodrisilva/personal-skills",
+      "sourceType": "github"
+    },
+    "huma-api-builder": {
+      "commit": "ee96eb3535ff3fe0091fc63cb2ebe7ae783754fa",
+      "computedHash": "6682586201d8cb88a3788821f6d08ec6f50c8867af1b16578fc2a305481c1e4c",
+      "skillPath": "skills/huma-api-builder/SKILL.md",
+      "source": "samcharles93/skills",
+      "sourceType": "github"
+    },
+    "oauth": {
+      "commit": "80a0c5bdd10be36e8b3b2a85d83a43f4a736733a",
+      "computedHash": "19d92dd4a230cc11f9087bfa9016d907fc56fe2eac7a337d61a2108df9a4b11f",
+      "skillPath": "skills/oauth/SKILL.md",
+      "source": "vercel-labs/portless",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
